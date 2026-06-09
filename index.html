@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Real Estate App</title>
+    <style>
+        body { font-family: Arial; padding: 20px; background: #667eea; }
+        .container { max-width: 400px; margin: auto; background: white; padding: 20px; border-radius: 10px; }
+        input, button { width: 100%; padding: 10px; margin: 10px 0; }
+        button { background: #667eea; color: white; border: none; cursor: pointer; }
+        .error { color: red; }
+        .success { color: green; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h2 id="title">Login</h2>
+        
+        <div id="registerFields" style="display:none">
+            <input type="text" id="firstName" placeholder="First Name">
+            <input type="text" id="lastName" placeholder="Last Name">
+        </div>
+        
+        <input type="email" id="email" placeholder="Email">
+        <input type="password" id="password" placeholder="Password">
+        
+        <button onclick="submit()" id="submitBtn">Login</button>
+        <button onclick="toggleMode()" style="background:gray">Switch to Register</button>
+        
+        <div id="message"></div>
+        <div id="dashboard" style="display:none; margin-top:20px">
+            <h3>Welcome, <span id="userName"></span>!</h3>
+            <div id="stats"></div>
+            <button onclick="logout()" style="background:red">Logout</button>
+        </div>
+    </div>
+
+    <script>
+        let isLogin = true;
+        let token = localStorage.getItem('token');
+        
+        if(token) checkToken();
+        
+        function toggleMode() {
+            isLogin = !isLogin;
+            const title = document.getElementById('title');
+            const btn = document.getElementById('submitBtn');
+            const registerFields = document.getElementById('registerFields');
+            
+            if(isLogin) {
+                title.innerText = 'Login';
+                btn.innerText = 'Login';
+                registerFields.style.display = 'none';
+            } else {
+                title.innerText = 'Register';
+                btn.innerText = 'Register';
+                registerFields.style.display = 'block';
+            }
+        }
+        
+        async function submit() {
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+            const msg = document.getElementById('message');
+            
+            let url = 'http://localhost:5000/api/auth/login';
+            let body = { email, password };
+            
+            if(!isLogin) {
+                const firstName = document.getElementById('firstName').value;
+                const lastName = document.getElementById('lastName').value;
+                url = 'http://localhost:5000/api/auth/register';
+                body = { email, password, first_name: firstName, last_name: lastName };
+            }
+            
+            try {
+                const res = await fetch(url, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(body)
+                });
+                const data = await res.json();
+                
+                if(res.ok) {
+                    localStorage.setItem('token', data.access_token);
+                    msg.innerText = 'Success!';
+                    msg.className = 'success';
+                    showDashboard(data.user);
+                } else {
+                    msg.innerText = data.message;
+                    msg.className = 'error';
+                }
+            } catch(err) {
+                msg.innerText = 'Error: ' + err.message;
+                msg.className = 'error';
+            }
+        }
+        
+        async function checkToken() {
+            try {
+                const res = await fetch('http://localhost:5000/api/auth/me', {
+                    headers: {'Authorization': 'Bearer ' + token}
+                });
+                const data = await res.json();
+                if(res.ok && data.user) showDashboard(data.user);
+                else logout();
+            } catch(err) {
+                logout();
+            }
+        }
+        
+        async function showDashboard(user) {
+            document.querySelector('.container').innerHTML = `
+                <h2>Dashboard</h2>
+                <h3>Welcome, ${user.first_name || user.email}!</h3>
+                <div id="stats"></div>
+                <button onclick="logout()" style="background:red">Logout</button>
+            `;
+            
+            const res = await fetch('http://localhost:5000/api/analytics/summary', {
+                headers: {'Authorization': 'Bearer ' + localStorage.getItem('token')}
+            });
+            const data = await res.json();
+            
+            document.getElementById('stats').innerHTML = `
+                <p>Total Properties: ${data.total_properties || 0}</p>
+                <p>Total Value: $${((data.total_value || 0)/1000000).toFixed(1)}M</p>
+                <p>Average Price: $${Math.round(data.average_price || 0).toLocaleString()}</p>
+            `;
+        }
+        
+        function logout() {
+            localStorage.removeItem('token');
+            location.reload();
+        }
+    </script>
+</body>
+</html>
